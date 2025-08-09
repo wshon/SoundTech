@@ -1,0 +1,5 @@
+{
+    "device": "stc8d",
+    "baudrate": "115200",
+    "oscFreq": "24000"
+}

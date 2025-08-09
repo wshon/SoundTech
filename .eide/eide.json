@@ -1,0 +1,165 @@
+{
+  "name": "SoundTechVer1.0",
+  "type": "C51",
+  "dependenceList": [],
+  "srcDirs": [],
+  "virtualFolder": {
+    "name": "<virtual_root>",
+    "files": [],
+    "folders": [
+      {
+        "name": "Application",
+        "files": [
+          {
+            "path": "src/main.c"
+          }
+        ],
+        "folders": []
+      },
+      {
+        "name": "Lib",
+        "files": [
+          {
+            "path": "libraries/ADC.c"
+          },
+          {
+            "path": "libraries/compare.c"
+          },
+          {
+            "path": "libraries/delay.c"
+          },
+          {
+            "path": "libraries/EEPROM.c"
+          },
+          {
+            "path": "libraries/Exti.c"
+          },
+          {
+            "path": "libraries/GPIO.c"
+          },
+          {
+            "path": "libraries/I2C.c"
+          },
+          {
+            "path": "libraries/PCA.c"
+          },
+          {
+            "path": "libraries/PWM.C"
+          },
+          {
+            "path": "libraries/PWM15bit.c"
+          },
+          {
+            "path": "libraries/Soft_UART.c"
+          },
+          {
+            "path": "libraries/spi.c"
+          },
+          {
+            "path": "libraries/timer.c"
+          },
+          {
+            "path": "libraries/UART.C"
+          },
+          {
+            "path": "libraries/WDT.c"
+          }
+        ],
+        "folders": []
+      }
+    ]
+  },
+  "outDir": "build",
+  "deviceName": null,
+  "packDir": null,
+  "miscInfo": {
+    "uid": "897f8035309b76193a8b938a8790e344"
+  },
+  "targets": {
+    "Debug": {
+      "excludeList": [
+        "<virtual_root>/Firmware/USART.C",
+        "<virtual_root>/Firmware/ADC.c",
+        "<virtual_root>/Firmware/EEPROM.c",
+        "<virtual_root>/Firmware/Exti.c",
+        "<virtual_root>/Firmware/PCA.c",
+        "<virtual_root>/Firmware/GPIO.c",
+        "<virtual_root>/Firmware"
+      ],
+      "toolchain": "SDCC",
+      "compileConfig": {
+        "options": "null"
+      },
+      "uploader": "stcgal",
+      "uploadConfig": {
+        "bin": "${ExecutableName}.hex",
+        "eepromImgPath": "null",
+        "options": ".eide/stc.flash.json",
+        "extraOptions": ""
+      },
+      "uploadConfigMap": {
+        "stcgal": {
+          "bin": ".\\build\\Debug\\stctest.hex",
+          "eepromImgPath": "null",
+          "options": ".eide/stc.flash.json",
+          "extraOptions": ""
+        },
+        "Custom": {
+          "bin": "",
+          "commandLine": "py X:\\stc51\\stcflash-master\\stcflash.py ${ExecutableName}.hex --port COM5",
+          "eraseChipCommand": ""
+        }
+      },
+      "custom_dep": {
+        "name": "default",
+        "incList": [
+          "libraries"
+        ],
+        "libList": [],
+        "defineList": [
+          "DEBUG"
+        ]
+      },
+      "builderOptions": {
+        "Keil_C51": {
+          "version": 2,
+          "beforeBuildTasks": [],
+          "afterBuildTasks": [],
+          "global": {
+            "ram-mode": "SMALL",
+            "rom-mode": "LARGE"
+          },
+          "c/cpp-compiler": {
+            "optimization-type": "SPEED",
+            "optimization-level": "level-8"
+          },
+          "asm-compiler": {},
+          "linker": {
+            "remove-unused": true,
+            "output-format": "elf",
+            "use-RTX": "None"
+          }
+        },
+        "SDCC": {
+          "version": 3,
+          "beforeBuildTasks": [],
+          "afterBuildTasks": [],
+          "global": {
+            "device": "mcs51",
+            "optimize-type": "balanced",
+            "misc-controls": "--iram-size 128 --xram-size 0 --code-size 4096"
+          },
+          "c/cpp-compiler": {
+            "language-c": "c99"
+          },
+          "asm-compiler": {},
+          "linker": {
+            "$mainFileName": "main",
+            "output-format": "hex"
+          }
+        }
+      }
+    }
+  },
+  "version": "3.6"
+}
