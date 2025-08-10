@@ -13,6 +13,8 @@
 #include "config.h"
 #include "GPIO.h"
 #include "delay.h"
+#include "Exti.h"
+#include "cx588.h"
 
 #ifndef __SDCC
 #include <lint.h>
@@ -20,6 +22,8 @@
 #endif
 #include <compiler.h>
 
+#define MAX_SOUND 14
+#define TEST_PLAY
 
 /***************	功能说明	****************
 
@@ -30,30 +34,69 @@
 ******************************************/
 
 /*************	本地变量声明	**************/
-u8 ledIndex;
+u8 PlayIndex = 1;
 
 /*************	本地函数声明	**************/
 
 /*************  外部函数和变量声明 *****************/
+u8 WakeUpSource;
 
 /******************** IO配置函数 **************************/
 void GPIO_config(void)
 {
-    GPIO_InitTypeDef GPIO_InitStructure;        //结构定义
-    GPIO_InitStructure.Pin = GPIO_Pin_2;        //指定要初始化的IO,
-    GPIO_InitStructure.Mode = GPIO_PullUp;      //指定IO的输入或输出方式
-    GPIO_Inilize(GPIO_P3, &GPIO_InitStructure); //初始化
+    GPIO_InitTypeDef GPIO_ISP;        // 结构定义
+    GPIO_ISP.Pin = GPIO_Pin_2;        // 指定要初始化的IO,
+    GPIO_ISP.Mode = GPIO_PullUp;      // 指定IO的输入或输出方式
+    GPIO_Inilize(GPIO_P3, &GPIO_ISP); // 初始化
+
+    GPIO_InitTypeDef GPIO_1Line;        // 结构定义
+    GPIO_1Line.Pin = GPIO_Pin_3;        // 指定要初始化的IO,
+    GPIO_1Line.Mode = GPIO_PullUp;      // 指定IO的输入或输出方式
+    GPIO_Inilize(GPIO_P3, &GPIO_1Line); // 初始化
 }
 
+/******************** INT配置函数 **************************/
+void Exti_config(void)
+{
+    EXTI_InitTypeDef Exti_InitStructure;              // 结构定义
+    Exti_InitStructure.EXTI_Mode = EXT_MODE_RiseFall; // 中断模式,   EXT_MODE_RiseFall,EXT_MODE_Fall
+    Exti_InitStructure.EXTI_Priority = Priority_0;    // 优先级(低到高) Priority_0,Priority_1,Priority_2,Priority_3
+    Exti_InitStructure.EXTI_Interrupt = ENABLE;       // 中断使能, ENABLE/DISABLE;
+    Ext_Inilize(EXT_INT0, &Exti_InitStructure);       // 初始化
+}
+
+ext_int0_isr()
+{
+    if (PlayIndex > MAX_SOUND) PlayIndex = 1;
+    Line_1A_CXN588(PlayIndex);
+    PlayIndex++;
+    return 0;
+}
 /******************** 主函数 **************************/
 void main(void)
 {
+#ifdef TEST_PLAY
+    u8 i = 1;
+#endif
     GPIO_config();
-
+#ifndef TEST_PLAY
+    Exti_config();
+#endif
+    delay_ms(1000);
+#ifdef TEST_PLAY
+    P33 = 0;
+    delay_ms(40);
+    P33 = 1;
+#endif
     while (1) {
+#ifdef TEST_PLAY
         P32 = 0;
-        delay_ms(200);
+        delay_ms(100);
         P32 = 1;
-        delay_ms(200);
+        if (i > MAX_SOUND) i = 1;
+        Line_1A_CXN588(i);
+        i++;
+        delay_ms(1000);
+#endif
     }
 }

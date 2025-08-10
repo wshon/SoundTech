@@ -12,6 +12,9 @@
         "files": [
           {
             "path": "src/main.c"
+          },
+          {
+            "path": "src/cx588.c"
           }
         ],
         "folders": []
