@@ -23,7 +23,9 @@
 #include <compiler.h>
 
 #define MAX_SOUND 14
-#define TEST_PLAY
+// #define TEST_PLAY
+#define KEY_PIN     P32
+#define KEY_PRESSED 0 // 按键按下为低电平
 
 /***************	功能说明	****************
 
@@ -34,12 +36,23 @@
 ******************************************/
 
 /*************	本地变量声明	**************/
+u8 WakeUpSource = 0;
 u8 PlayIndex = 1;
 
 /*************	本地函数声明	**************/
+__bit read_key(void)
+{
+    if (KEY_PIN == KEY_PRESSED) {           // 第一次检测到按下
+        delay_ms(15);                       // 延时消抖（10~20ms）
+        if (KEY_PIN == KEY_PRESSED) {       // 再次确认
+            while (KEY_PIN == KEY_PRESSED); // 等待释放（防止连发）
+            return 1;                       // 确认有效按键
+        }
+    }
+    return 0;
+}
 
 /*************  外部函数和变量声明 *****************/
-u8 WakeUpSource;
 
 /******************** IO配置函数 **************************/
 void GPIO_config(void)
@@ -65,13 +78,6 @@ void Exti_config(void)
     Ext_Inilize(EXT_INT0, &Exti_InitStructure);       // 初始化
 }
 
-ext_int0_isr()
-{
-    if (PlayIndex > MAX_SOUND) PlayIndex = 1;
-    Line_1A_CXN588(PlayIndex);
-    PlayIndex++;
-    return 0;
-}
 /******************** 主函数 **************************/
 void main(void)
 {
@@ -80,6 +86,8 @@ void main(void)
 #endif
     GPIO_config();
 #ifndef TEST_PLAY
+    while (!INT0); // 等待外中断为高电平
+    delay_ms(10);  // delay 10ms
     Exti_config();
 #endif
     delay_ms(1000);
@@ -88,6 +96,7 @@ void main(void)
     delay_ms(40);
     P33 = 1;
 #endif
+    EA = 1; // Enable all interrupt
     while (1) {
 #ifdef TEST_PLAY
         P32 = 0;
@@ -98,5 +107,10 @@ void main(void)
         i++;
         delay_ms(1000);
 #endif
+        if (read_key()) {
+            if (PlayIndex > MAX_SOUND) PlayIndex = 1;
+            Line_1A_CXN588(PlayIndex);
+            PlayIndex++;
+        }
     }
 }
