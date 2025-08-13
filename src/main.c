@@ -40,6 +40,9 @@ u8 WakeUpSource = 0;
 u8 PlayIndex = 1;
 
 /*************	本地函数声明	**************/
+/**
+ * 按键检测
+ */
 __bit read_key(void)
 {
     if (KEY_PIN == KEY_PRESSED) {           // 第一次检测到按下
@@ -50,6 +53,16 @@ __bit read_key(void)
         }
     }
     return 0;
+}
+
+/**
+ * 播放下一首
+ */
+void play_next(void)
+{
+    if (PlayIndex > MAX_SOUND) PlayIndex = 1;
+    Line_1A_CXN588(PlayIndex);
+    PlayIndex++;
 }
 
 /*************  外部函数和变量声明 *****************/
@@ -108,9 +121,7 @@ void main(void)
         delay_ms(1000);
 #endif
         if (read_key()) {
-            if (PlayIndex > MAX_SOUND) PlayIndex = 1;
-            Line_1A_CXN588(PlayIndex);
-            PlayIndex++;
+            play_next();
         }
     }
 }
