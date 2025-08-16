@@ -72,13 +72,20 @@ void sleep_player(void)
 }
 
 /**
- * 播放下一首
+ * 播放当前歌曲
  */
-void play_next(void)
+void play(void)
 {
-    if (play_index > MAX_SOUND) play_index = 1;
     Line_1A_CXN588(play_index);
+}
+
+/**
+ * 选择下一首
+ */
+void next(void)
+{
     play_index++;
+    if (play_index > MAX_SOUND) play_index = 1;
 }
 
 #ifndef BUSY_PIN
@@ -156,8 +163,14 @@ void main(void)
         switch (isr_source) {
             case INT0_VECTOR: {
                 wakeup_player();
-                play_next();
-#ifndef BUSY_PIN
+#ifdef BUSY_PIN
+                if (BUSY_PIN == 0) {
+                    next();
+                }
+                play();
+#else
+                next();
+                play();
                 set_wakeup_timer(2, 32767); // 设置唤醒定时器运行2次，每次 32767（16秒）
 #endif
             }
