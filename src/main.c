@@ -13,7 +13,6 @@
 #include "config.h"
 #include "GPIO.h"
 #include "delay.h"
-#include "Exti.h"
 #include "cx588.h"
 
 #ifndef __SDCC
@@ -22,8 +21,7 @@
 #endif
 #include <compiler.h>
 
-#define MAX_SOUND 14
-// #define TEST_PLAY
+#define MAX_SOUND   14
 #define KEY_PIN     P32
 #define KEY_PRESSED 0 // 按键按下为低电平
 
@@ -81,47 +79,28 @@ void GPIO_config(void)
     GPIO_Inilize(GPIO_P3, &GPIO_1Line); // 初始化
 }
 
-/******************** INT配置函数 **************************/
-void Exti_config(void)
+/******************** 中断配置函数 **************************/
+void Ext_Init(void)
 {
-    EXTI_InitTypeDef Exti_InitStructure;              // 结构定义
-    Exti_InitStructure.EXTI_Mode = EXT_MODE_RiseFall; // 中断模式,   EXT_MODE_RiseFall,EXT_MODE_Fall
-    Exti_InitStructure.EXTI_Priority = Priority_0;    // 优先级(低到高) Priority_0,Priority_1,Priority_2,Priority_3
-    Exti_InitStructure.EXTI_Interrupt = ENABLE;       // 中断使能, ENABLE/DISABLE;
-    Ext_Inilize(EXT_INT0, &Exti_InitStructure);       // 初始化
+    INT0_Fall();
+    INT0_Enable();
+}
+
+/******************** 中断服务函数 **************************/
+void INT0_Isr(void) __interrupt 0
+{
+    // Just wake up
 }
 
 /******************** 主函数 **************************/
 void main(void)
 {
-#ifdef TEST_PLAY
-    u8 i = 1;
-#endif
     GPIO_config();
-#ifndef TEST_PLAY
-    while (!INT0); // 等待外中断为高电平
-    delay_ms(10);  // delay 10ms
-    Exti_config();
-#endif
-    delay_ms(1000);
-#ifdef TEST_PLAY
-    P33 = 0;
-    delay_ms(40);
-    P33 = 1;
-#endif
+    Ext_Init();
     EA = 1; // Enable all interrupt
     while (1) {
-#ifdef TEST_PLAY
-        P32 = 0;
-        delay_ms(100);
-        P32 = 1;
-        if (i > MAX_SOUND) i = 1;
-        Line_1A_CXN588(i);
-        i++;
-        delay_ms(1000);
-#endif
-        if (read_key()) {
-            play_next();
-        }
+        MCU_POWER_DOWN();
+        play_next();
+        delay_ms(500);
     }
 }
