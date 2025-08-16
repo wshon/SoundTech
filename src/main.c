@@ -21,9 +21,21 @@
 #endif
 #include <compiler.h>
 
-#define MAX_SOUND   14
-#define KEY_PIN     P32
-#define KEY_PRESSED 0 // 按键按下为低电平
+/******************	定义版本号	****************/
+#define BOARD_VER 1
+
+/******************	定义歌曲信息	****************/
+#define MAX_SOUND 14
+
+/******************	定义按键引脚	****************/
+#define BTN_PIN P32
+#if BOARD_VER == 2
+#define BUSY_PIN P55
+#endif
+
+/******************	定义唤醒源	****************/
+#define UNKNOWN   0xFF
+#define WAKETIMER 0xFE
 
 /***************	功能说明	****************
 
@@ -34,23 +46,29 @@
 ******************************************/
 
 /*************	本地变量声明	**************/
-u8 WakeUpSource = 0;
-u8 PlayIndex = 1;
+u8 isr_source = 0xFF;
+u8 play_index = 1;
+#ifndef BUSY_PIN
+u8 wakeup_timer_count = 0;
+#endif // BUSY_PIN
 
 /*************	本地函数声明	**************/
+
 /**
- * 按键检测
+ * 唤醒CX588
  */
-__bit read_key(void)
+void wakeup_player(void)
 {
-    if (KEY_PIN == KEY_PRESSED) {           // 第一次检测到按下
-        delay_ms(15);                       // 延时消抖（10~20ms）
-        if (KEY_PIN == KEY_PRESSED) {       // 再次确认
-            while (KEY_PIN == KEY_PRESSED); // 等待释放（防止连发）
-            return 1;                       // 确认有效按键
-        }
-    }
-    return 0;
+    Wakeup_CX588();
+    delay_ms(10);
+}
+
+/**
+ * 休眠CX588
+ */
+void sleep_player(void)
+{
+    Sleep_CX588();
 }
 
 /**
@@ -58,10 +76,22 @@ __bit read_key(void)
  */
 void play_next(void)
 {
-    if (PlayIndex > MAX_SOUND) PlayIndex = 1;
-    Line_1A_CXN588(PlayIndex);
-    PlayIndex++;
+    if (play_index > MAX_SOUND) play_index = 1;
+    Line_1A_CXN588(play_index);
+    play_index++;
 }
+
+#ifndef BUSY_PIN
+/**
+ * 设置唤醒定时器
+ */
+#define set_wakeup_timer(x, y) \
+    wakeup_timer_count = (x);  \
+    isr_source = WAKETIMER;    \
+    WakeTimerSet((y));         \
+    continue
+
+#endif // BUSY_PIN
 
 /*************  外部函数和变量声明 *****************/
 
@@ -77,6 +107,13 @@ void GPIO_config(void)
     GPIO_1Line.Pin = GPIO_Pin_3;        // 指定要初始化的IO,
     GPIO_1Line.Mode = GPIO_PullUp;      // 指定IO的输入或输出方式
     GPIO_Inilize(GPIO_P3, &GPIO_1Line); // 初始化
+
+#ifdef BUSY_PIN
+    GPIO_InitTypeDef GPIO_Busy;        // 结构定义
+    GPIO_Busy.Pin = GPIO_Pin_5;        // 指定要初始化的IO,
+    GPIO_Busy.Mode = GPIO_HighZ;       // 指定IO的输入或输出方式
+    GPIO_Inilize(GPIO_P5, &GPIO_Busy); // 初始化
+#endif                                 // BUSY_PIN
 }
 
 /******************** 中断配置函数 **************************/
@@ -87,10 +124,25 @@ void Ext_Init(void)
 }
 
 /******************** 中断服务函数 **************************/
-void INT0_Isr(void) __interrupt 0
+void INT0_Isr(void) __interrupt INT0_VECTOR
 {
-    // Just wake up
+    INT0_Disable();
+    delay_ms(10);
+    if (BTN_PIN == 0) {
+        isr_source = INT0_VECTOR;
+        while (BTN_PIN == 0);
+        delay_ms(10);
+    }
+    INT0_Enable();
 }
+
+#ifdef BUSY_PIN
+void INT3_Isr(void) __interrupt INT3_VECTOR
+{
+    isr_source = INT3_VECTOR;
+}
+
+#endif
 
 /******************** 主函数 **************************/
 void main(void)
@@ -100,7 +152,35 @@ void main(void)
     EA = 1; // Enable all interrupt
     while (1) {
         MCU_POWER_DOWN();
-        play_next();
-        delay_ms(500);
+        delay_ms(1); // 延时1ms确保能拿到唤醒源
+        switch (isr_source) {
+            case INT0_VECTOR: {
+                wakeup_player();
+                play_next();
+#ifndef BUSY_PIN
+                set_wakeup_timer(2, 32767); // 设置唤醒定时器运行2次，每次 32767（16秒）
+#endif
+            }
+#ifdef BUSY_PIN
+            case INT3_VECTOR: {
+                sleep_player();
+                break;
+            }
+#else
+            case WAKETIMER: {
+                if (wakeup_timer_count > 1) {
+                    set_wakeup_timer(wakeup_timer_count - 1, 32767);
+                } else {
+                    sleep_player();
+                    WakeTimerDisable();
+                }
+                break;
+            }
+#endif
+            default: {
+                break;
+            }
+        }
+        isr_source = UNKNOWN;
     }
 }

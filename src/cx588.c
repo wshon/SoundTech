@@ -28,6 +28,29 @@ void Delay1200us(void) //@24.000MHz
         while (--j);
     } while (--i);
 }
+#elif MAIN_Fosc == 11059200L
+void Delay400us(void) //@11.0592MHz
+{
+    unsigned char data i, j;
+
+    _nop_();
+    i = 6;
+    j = 188;
+    do {
+        while (--j);
+    } while (--i);
+}
+void Delay1200us(void) //@11.0592MHz
+{
+    unsigned char data i, j;
+
+    _nop_();
+    i = 18;
+    j = 57;
+    do {
+        while (--j);
+    } while (--i);
+}
 #endif
 #endif // STC8Gxx
 
@@ -64,4 +87,30 @@ void Line_1A_CXN588(UC8 SB_DATA)
     }
     P_DATA = 1; // 空闲时将该脚拉高即可
     /*同时注意，芯片初始化的时候，请将信号脚拉高*/
+}
+
+/*--------------------------------------
+;模块名称:Sleep_CX588()
+;功    能:进入睡眠模式
+;入    参:
+;出    参:
+;P_DATA 为数据口（连接IOA2）
+;-------------------------------------*/
+void Sleep_CX588(void)
+{
+    Line_1A_CXN588(0xF0);
+}
+
+/*--------------------------------------
+;模块名称:Wakeup_CX588()
+;功    能:唤醒CX588
+;入    参:
+;出    参:
+;P_DATA 为数据口（连接IOA2）
+;-------------------------------------*/
+void Wakeup_CX588(void)
+{
+    P_DATA = 0;
+    delay_ms(40);
+    P_DATA = 1;
 }
