@@ -28,14 +28,23 @@
 #define MAX_SOUND 14
 
 /******************	定义按键引脚	****************/
-#define BTN_PIN P32
-#if BOARD_VER == 2
+#define BTN_PIN    P32
+#define MOTORA_PIN P54
+#if BOARD_VER == 1
+#warning "warning"
+#define MOTORB_PIN P55
+#elif BOARD_VER == 2
 #define BUSY_PIN P55
+#else
+#error "Unsupported BOARD_VER"
 #endif
 
 /******************	定义唤醒源	****************/
-#define UNKNOWN   0xFF
+#define BTNPRESS  0x01
+#define PLAYING   0x02
+#define STOPED    0x03
 #define WAKETIMER 0xFE
+#define UNKNOWN   0xFF
 
 /***************	功能说明	****************
 
@@ -46,6 +55,7 @@
 ******************************************/
 
 /*************	本地变量声明	**************/
+__bit playing = 0;
 u8 isr_source = 0xFF;
 u8 play_index = 1;
 #ifndef BUSY_PIN
@@ -77,6 +87,8 @@ void sleep_player(void)
 void play(void)
 {
     Line_1A_CXN588(play_index);
+    playing = 1;
+    MOTORA_PIN = 1;
 }
 
 /**
@@ -115,6 +127,19 @@ void GPIO_config(void)
     GPIO_1Line.Mode = GPIO_PullUp;      // 指定IO的输入或输出方式
     GPIO_Inilize(GPIO_P3, &GPIO_1Line); // 初始化
 
+    GPIO_InitTypeDef GPIO_MotorA;
+    GPIO_MotorA.Pin = GPIO_Pin_4;
+    GPIO_MotorA.Mode = GPIO_OUT_PP;
+    GPIO_Inilize(GPIO_P5, &GPIO_MotorA);
+    MOTORA_PIN = 0;
+
+#ifdef MOTORB_PIN
+    GPIO_InitTypeDef GPIO_MotorB;
+    GPIO_MotorB.Pin = GPIO_Pin_5;
+    GPIO_MotorB.Mode = GPIO_OUT_PP;
+    GPIO_Inilize(GPIO_P5, &GPIO_MotorB);
+    MOTORB_PIN = 0;
+#endif
 #ifdef BUSY_PIN
     GPIO_InitTypeDef GPIO_Busy;        // 结构定义
     GPIO_Busy.Pin = GPIO_Pin_5;        // 指定要初始化的IO,
@@ -136,7 +161,7 @@ void INT0_Isr(void) __interrupt INT0_VECTOR
     INT0_Disable();
     delay_ms(10);
     if (BTN_PIN == 0) {
-        isr_source = INT0_VECTOR;
+        isr_source = BTNPRESS;
         while (BTN_PIN == 0);
         delay_ms(10);
     }
@@ -146,7 +171,10 @@ void INT0_Isr(void) __interrupt INT0_VECTOR
 #ifdef BUSY_PIN
 void INT3_Isr(void) __interrupt INT3_VECTOR
 {
-    isr_source = INT3_VECTOR;
+    if (playing == 1 && BUSY_PIN == 0) {
+        playing = 0;
+        isr_source = STOPED;
+    }
 }
 
 #endif
@@ -161,7 +189,7 @@ void main(void)
         MCU_POWER_DOWN();
         delay_ms(1); // 延时1ms确保能拿到唤醒源
         switch (isr_source) {
-            case INT0_VECTOR: {
+            case BTNPRESS: {
                 wakeup_player();
 #ifdef BUSY_PIN
                 if (BUSY_PIN == 0) {
@@ -175,12 +203,14 @@ void main(void)
 #endif
             }
 #ifdef BUSY_PIN
-            case INT3_VECTOR: {
+            case STOPED: {
+                MOTORA_PIN = 0;
                 sleep_player();
                 break;
             }
 #else
             case WAKETIMER: {
+                MOTORA_PIN = 0;
                 if (wakeup_timer_count > 1) {
                     set_wakeup_timer(wakeup_timer_count - 1, 32767);
                 } else {
