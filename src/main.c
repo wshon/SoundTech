@@ -21,30 +21,24 @@
 #endif
 #include <compiler.h>
 
-/******************	定义版本号	****************/
-#define BOARD_VER 1
+/******************	定义版硬件本号	****************/
+#define BOARD_VER 2
 
-/******************	定义歌曲信息	****************/
-#define MAX_SOUND 14
+/******************	定义运行参数	****************/
+#define MUSIC_COUNT  13
+#define MCU_SLEEP_MS 500
 
 /******************	定义按键引脚	****************/
 #define BTN_PIN    P32
 #define MOTORA_PIN P54
 #if BOARD_VER == 1
-#warning "warning"
-#define MOTORB_PIN P55
+#error "Unsupported BOARD_VER 1"
 #elif BOARD_VER == 2
+#warning "Build for BOARD_VER 2"
 #define BUSY_PIN P55
 #else
 #error "Unsupported BOARD_VER"
 #endif
-
-/******************	定义唤醒源	****************/
-#define BTNPRESS  0x01
-#define PLAYING   0x02
-#define STOPED    0x03
-#define WAKETIMER 0xFE
-#define UNKNOWN   0xFF
 
 /***************	功能说明	****************
 
@@ -55,28 +49,40 @@
 ******************************************/
 
 /*************	本地变量声明	**************/
-__bit playing = 0;
-u8 isr_source = 0xFF;
+volatile u8 isr_source = 0xFF;
+u8 status = 0;
 u8 play_index = 1;
-#ifndef BUSY_PIN
-u8 wakeup_timer_count = 0;
-#endif // BUSY_PIN
+
+enum ISR_SOURCE {
+    ISR_UNKNOWN,
+    ISR_BUTTON,
+    ISR_CX588,
+    ISR_TIMER,
+};
+
+enum Status {
+    STA_INIT,
+    STA_SLEEP,
+    STA_WAKEUP,
+    STA_PLAY_START,
+    STA_PLAYING,
+    STA_PLAY_STOP,
+};
 
 /*************	本地函数声明	**************/
 
 /**
  * 唤醒CX588
  */
-void wakeup_player(void)
+void music_wakeup(void)
 {
     Wakeup_CX588();
-    delay_ms(10);
 }
 
 /**
  * 休眠CX588
  */
-void sleep_player(void)
+void music_sleep(void)
 {
     Sleep_CX588();
 }
@@ -84,33 +90,28 @@ void sleep_player(void)
 /**
  * 播放当前歌曲
  */
-void play(void)
+void music_play(void)
 {
     Line_1A_CXN588(play_index);
-    playing = 1;
-    MOTORA_PIN = 1;
 }
 
 /**
  * 选择下一首
  */
-void next(void)
+void music_next(void)
 {
     play_index++;
-    if (play_index > MAX_SOUND) play_index = 1;
+    if (play_index > MUSIC_COUNT) play_index = 1;
 }
 
-#ifndef BUSY_PIN
 /**
- * 设置唤醒定时器
+ * MCU 休眠指定时间，后面应该执行 MCU_POWER_DOWN();
  */
-#define set_wakeup_timer(x, y) \
-    wakeup_timer_count = (x);  \
-    isr_source = WAKETIMER;    \
-    WakeTimerSet((y));         \
-    continue
-
-#endif // BUSY_PIN
+void mcu_sleep_ms(u16 ms)
+{
+    isr_source = ISR_TIMER;
+    WakeTimerSet(2 * ms - 1);
+}
 
 /*************  外部函数和变量声明 *****************/
 
@@ -127,25 +128,16 @@ void GPIO_config(void)
     GPIO_1Line.Mode = GPIO_PullUp;      // 指定IO的输入或输出方式
     GPIO_Inilize(GPIO_P3, &GPIO_1Line); // 初始化
 
-    GPIO_InitTypeDef GPIO_MotorA;
-    GPIO_MotorA.Pin = GPIO_Pin_4;
-    GPIO_MotorA.Mode = GPIO_OUT_PP;
-    GPIO_Inilize(GPIO_P5, &GPIO_MotorA);
+    GPIO_InitTypeDef GPIO_MotorA;        // 结构定义
+    GPIO_MotorA.Pin = GPIO_Pin_4;        // 指定要初始化的IO,
+    GPIO_MotorA.Mode = GPIO_OUT_PP;      // 指定IO的输入或输出方式
+    GPIO_Inilize(GPIO_P5, &GPIO_MotorA); // 初始化
     MOTORA_PIN = 0;
 
-#ifdef MOTORB_PIN
-    GPIO_InitTypeDef GPIO_MotorB;
-    GPIO_MotorB.Pin = GPIO_Pin_5;
-    GPIO_MotorB.Mode = GPIO_OUT_PP;
-    GPIO_Inilize(GPIO_P5, &GPIO_MotorB);
-    MOTORB_PIN = 0;
-#endif
-#ifdef BUSY_PIN
     GPIO_InitTypeDef GPIO_Busy;        // 结构定义
     GPIO_Busy.Pin = GPIO_Pin_5;        // 指定要初始化的IO,
     GPIO_Busy.Mode = GPIO_HighZ;       // 指定IO的输入或输出方式
     GPIO_Inilize(GPIO_P5, &GPIO_Busy); // 初始化
-#endif                                 // BUSY_PIN
 }
 
 /******************** 中断配置函数 **************************/
@@ -153,6 +145,7 @@ void Ext_Init(void)
 {
     INT0_Fall();
     INT0_Enable();
+    INT3_Enable();
 }
 
 /******************** 中断服务函数 **************************/
@@ -161,23 +154,17 @@ void INT0_Isr(void) __interrupt INT0_VECTOR
     INT0_Disable();
     delay_ms(10);
     if (BTN_PIN == 0) {
-        isr_source = BTNPRESS;
+        isr_source = ISR_BUTTON;
         while (BTN_PIN == 0);
         delay_ms(10);
     }
     INT0_Enable();
 }
 
-#ifdef BUSY_PIN
 void INT3_Isr(void) __interrupt INT3_VECTOR
 {
-    if (playing == 1 && BUSY_PIN == 0) {
-        playing = 0;
-        isr_source = STOPED;
-    }
+    isr_source = ISR_CX588;
 }
-
-#endif
 
 /******************** 主函数 **************************/
 void main(void)
@@ -186,44 +173,103 @@ void main(void)
     Ext_Init();
     EA = 1; // Enable all interrupt
     while (1) {
-        MCU_POWER_DOWN();
-        delay_ms(1); // 延时1ms确保能拿到唤醒源
-        switch (isr_source) {
-            case BTNPRESS: {
-                wakeup_player();
-#ifdef BUSY_PIN
-                if (BUSY_PIN == 0) {
-                    next();
-                }
-                play();
-#else
-                next();
-                play();
-                set_wakeup_timer(2, 32767); // 设置唤醒定时器运行2次，每次 32767（16秒）
-#endif
-            }
-#ifdef BUSY_PIN
-            case STOPED: {
-                MOTORA_PIN = 0;
-                sleep_player();
+        switch (status) {
+            case STA_INIT: {
+                music_sleep();
+                status = STA_SLEEP;
+                isr_source = ISR_UNKNOWN;
                 break;
             }
-#else
-            case WAKETIMER: {
-                MOTORA_PIN = 0;
-                if (wakeup_timer_count > 1) {
-                    set_wakeup_timer(wakeup_timer_count - 1, 32767);
-                } else {
-                    sleep_player();
-                    WakeTimerDisable();
+            case STA_SLEEP: {
+                switch (isr_source) {
+                    case ISR_BUTTON: {
+                        isr_source = ISR_UNKNOWN;
+                        status = STA_WAKEUP;
+                        music_wakeup();
+                        break;
+                    }
+                    default: {
+                        isr_source = ISR_UNKNOWN;
+                        break;
+                    }
                 }
                 break;
             }
-#endif
+            case STA_WAKEUP: {
+                switch (isr_source) {
+                    case ISR_CX588: {
+                        isr_source = ISR_UNKNOWN;
+                        status = STA_PLAY_START;
+                        music_play();
+                        break;
+                    }
+                    default: {
+                        isr_source = ISR_UNKNOWN;
+                        break;
+                    }
+                }
+                break;
+            }
+            case STA_PLAY_START: {
+                switch (isr_source) {
+                    case ISR_CX588: {
+                        isr_source = ISR_UNKNOWN;
+                        status = STA_PLAYING;
+                        MOTORA_PIN = 1;
+                        mcu_sleep_ms(MCU_SLEEP_MS);
+                        break;
+                    }
+                    default: {
+                        isr_source = ISR_UNKNOWN;
+                        break;
+                    }
+                }
+                break;
+            }
+            case STA_PLAYING: {
+                switch (isr_source) {
+                    case ISR_BUTTON: {
+                        isr_source = ISR_UNKNOWN;
+                        music_next();
+                        music_play();
+                        break;
+                    }
+                    case ISR_CX588: {
+                        isr_source = ISR_UNKNOWN;
+                        status = STA_PLAY_STOP;
+                        continue;
+                        break;
+                    }
+                    case ISR_TIMER: {
+                        isr_source = ISR_UNKNOWN;
+                        if (BUSY_PIN == 1) {
+                            status = STA_PLAY_STOP;
+                            continue;
+                        }
+                        break;
+                    }
+                    default: {
+                        isr_source = ISR_UNKNOWN;
+                        break;
+                    }
+                }
+                if (status == STA_PLAYING) {
+                    mcu_sleep_ms(MCU_SLEEP_MS);
+                }
+                break;
+            }
+            case STA_PLAY_STOP: {
+                music_sleep();
+                status = STA_SLEEP;
+                MOTORA_PIN = 0;
+                break;
+            }
             default: {
+                status = STA_INIT;
                 break;
             }
         }
-        isr_source = UNKNOWN;
+        MCU_POWER_DOWN();
+        delay_ms(1);
     }
 }
