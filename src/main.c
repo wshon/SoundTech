@@ -270,6 +270,7 @@ void main(void)
             }
         }
         MCU_POWER_DOWN();
+        WakeTimerDisable();
         delay_ms(1);
     }
 }
