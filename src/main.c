@@ -115,14 +115,16 @@ void mcu_sleep_ms(u16 ms)
 
 void start_motor(void)
 {
-    MOTORA_PIN = 1;
+    CCAP2L = 0x80;
+    CCAP2H = 0x80;
+    PWM2_NORMAL();
     Timer0_Run();
 }
 
 void stop_motor(void)
 {
     Timer0_Stop();
-    MOTORA_PIN = 0;
+    PWM2_OUT_0();
 }
 
 /*************  外部函数和变量声明 *****************/
@@ -148,7 +150,7 @@ void GPIO_config(void)
 
     GPIO_InitTypeDef GPIO_Busy;        // 结构定义
     GPIO_Busy.Pin = GPIO_Pin_5;        // 指定要初始化的IO,
-    GPIO_Busy.Mode = GPIO_HighZ;       // 指定IO的输入或输出方式
+    GPIO_Busy.Mode = GPIO_PullUp;      // 指定IO的输入或输出方式
     GPIO_Inilize(GPIO_P5, &GPIO_Busy); // 初始化
 }
 
@@ -171,8 +173,6 @@ void PCA_config(void)
     CH = 0;
     PCA_CLK_T0();
     PCA2_PWM(0); // 768Hz/256 = 3Hz
-    CCAP2L = 0x80;
-    CCAP2H = 0x80;
     CR = 1;
 }
 
@@ -215,6 +215,7 @@ void main(void)
             case STA_INIT: {
                 isr_source = ISR_UNKNOWN;
                 status = STA_SLEEP;
+                stop_motor();
                 music_sleep();
                 MCU_POWER_DOWN();
                 break;
@@ -240,6 +241,12 @@ void main(void)
             }
             case STA_WAKEUP: {
                 switch (isr_source) {
+                    case ISR_BUTTON: {
+                        isr_source = ISR_UNKNOWN;
+                        status = STA_PLAY_STOP;
+                        continue;
+                        break;
+                    }
                     case ISR_CX588: {
                         isr_source = ISR_UNKNOWN;
                         status = STA_PLAY_START;
@@ -256,6 +263,12 @@ void main(void)
             }
             case STA_PLAY_START: {
                 switch (isr_source) {
+                    case ISR_BUTTON: {
+                        isr_source = ISR_UNKNOWN;
+                        status = STA_PLAY_STOP;
+                        continue;
+                        break;
+                    }
                     case ISR_CX588: {
                         isr_source = ISR_UNKNOWN;
                         status = STA_PLAYING;
@@ -314,8 +327,8 @@ void main(void)
                 break;
             }
             default: {
-                status = STA_INIT;
                 isr_source = ISR_UNKNOWN;
+                status = STA_INIT;
                 MCU_POWER_DOWN();
                 break;
             }
