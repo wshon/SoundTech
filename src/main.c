@@ -25,7 +25,7 @@
 #define BOARD_VER 2
 
 /******************	定义运行参数	****************/
-#define MUSIC_COUNT  13
+#define MUSIC_COUNT  17
 #define MCU_SLEEP_MS 500
 
 /******************	定义按键引脚	****************/
@@ -113,6 +113,18 @@ void mcu_sleep_ms(u16 ms)
     WakeTimerSet(2 * ms - 1);
 }
 
+void start_motor(void)
+{
+    MOTORA_PIN = 1;
+    Timer0_Run();
+}
+
+void stop_motor(void)
+{
+    Timer0_Stop();
+    MOTORA_PIN = 0;
+}
+
 /*************  外部函数和变量声明 *****************/
 
 /******************** IO配置函数 **************************/
@@ -132,12 +144,36 @@ void GPIO_config(void)
     GPIO_MotorA.Pin = GPIO_Pin_4;        // 指定要初始化的IO,
     GPIO_MotorA.Mode = GPIO_OUT_PP;      // 指定IO的输入或输出方式
     GPIO_Inilize(GPIO_P5, &GPIO_MotorA); // 初始化
-    MOTORA_PIN = 0;
+    stop_motor();
 
     GPIO_InitTypeDef GPIO_Busy;        // 结构定义
     GPIO_Busy.Pin = GPIO_Pin_5;        // 指定要初始化的IO,
     GPIO_Busy.Mode = GPIO_HighZ;       // 指定IO的输入或输出方式
     GPIO_Inilize(GPIO_P5, &GPIO_Busy); // 初始化
+}
+
+/******************** PCA配置 ********************/
+void Timer0_config(void)
+{
+    Timer0_12T();
+    Timer0_AsTimer();
+    Timer0_16bitAutoReload();
+    T0_Load(0xFB50); // 11.0592Mhz/12T/0x4B0 = 768Hz :: 0-0x4B0 = 0xFB50
+    TF0 = 0;
+    Timer0_InterruptEnable();
+}
+
+/******************** PCA配置 ********************/
+void PCA_config(void)
+{
+    CR = 0;
+    CL = 0;
+    CH = 0;
+    PCA_CLK_T0();
+    PCA2_PWM(0); // 768Hz/256 = 3Hz
+    CCAP2L = 0x80;
+    CCAP2H = 0x80;
+    CR = 1;
 }
 
 /******************** 中断配置函数 **************************/
@@ -171,13 +207,18 @@ void main(void)
 {
     GPIO_config();
     Ext_Init();
+    Timer0_config();
+    PCA_config();
     EA = 1; // Enable all interrupt
     while (1) {
+        WakeTimerDisable();
+        delay_ms(1);
         switch (status) {
             case STA_INIT: {
                 music_sleep();
                 status = STA_SLEEP;
                 isr_source = ISR_UNKNOWN;
+                MCU_POWER_DOWN();
                 break;
             }
             case STA_SLEEP: {
@@ -193,6 +234,7 @@ void main(void)
                         break;
                     }
                 }
+                MCU_POWER_DOWN();
                 break;
             }
             case STA_WAKEUP: {
@@ -208,6 +250,7 @@ void main(void)
                         break;
                     }
                 }
+                MCU_POWER_DOWN();
                 break;
             }
             case STA_PLAY_START: {
@@ -215,7 +258,7 @@ void main(void)
                     case ISR_CX588: {
                         isr_source = ISR_UNKNOWN;
                         status = STA_PLAYING;
-                        MOTORA_PIN = 1;
+                        start_motor();
                         mcu_sleep_ms(MCU_SLEEP_MS);
                         break;
                     }
@@ -224,6 +267,7 @@ void main(void)
                         break;
                     }
                 }
+                MCU_IDLE();
                 break;
             }
             case STA_PLAYING: {
@@ -256,21 +300,21 @@ void main(void)
                 if (status == STA_PLAYING) {
                     mcu_sleep_ms(MCU_SLEEP_MS);
                 }
+                MCU_IDLE();
                 break;
             }
             case STA_PLAY_STOP: {
                 music_sleep();
                 status = STA_SLEEP;
-                MOTORA_PIN = 0;
+                stop_motor();
+                MCU_POWER_DOWN();
                 break;
             }
             default: {
                 status = STA_INIT;
+                MCU_POWER_DOWN();
                 break;
             }
         }
-        MCU_POWER_DOWN();
-        WakeTimerDisable();
-        delay_ms(1);
     }
 }
