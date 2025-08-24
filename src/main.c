@@ -211,13 +211,11 @@ void main(void)
     PCA_config();
     EA = 1; // Enable all interrupt
     while (1) {
-        WakeTimerDisable();
-        delay_ms(1);
         switch (status) {
             case STA_INIT: {
-                music_sleep();
-                status = STA_SLEEP;
                 isr_source = ISR_UNKNOWN;
+                status = STA_SLEEP;
+                music_sleep();
                 MCU_POWER_DOWN();
                 break;
             }
@@ -227,6 +225,9 @@ void main(void)
                         isr_source = ISR_UNKNOWN;
                         status = STA_WAKEUP;
                         music_wakeup();
+                        if (isr_source == ISR_CX588) {
+                            continue;
+                        }
                         break;
                     }
                     default: {
@@ -275,7 +276,8 @@ void main(void)
                     case ISR_BUTTON: {
                         isr_source = ISR_UNKNOWN;
                         music_next();
-                        music_play();
+                        status = STA_PLAY_STOP;
+                        continue;
                         break;
                     }
                     case ISR_CX588: {
@@ -304,17 +306,21 @@ void main(void)
                 break;
             }
             case STA_PLAY_STOP: {
-                music_sleep();
+                isr_source = ISR_UNKNOWN;
                 status = STA_SLEEP;
                 stop_motor();
+                music_sleep();
                 MCU_POWER_DOWN();
                 break;
             }
             default: {
                 status = STA_INIT;
+                isr_source = ISR_UNKNOWN;
                 MCU_POWER_DOWN();
                 break;
             }
         }
+        WakeTimerDisable();
+        delay_ms(1);
     }
 }
